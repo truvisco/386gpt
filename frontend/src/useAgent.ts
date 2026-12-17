@@ -49,7 +49,16 @@ export function useAgent(thread: string | null) {
           initial = false
           if (page.events.length) {
             cursor = page.events[page.events.length - 1].seq
-            setEvents(current => [...current, ...page.events.filter(e => !current.some(old => old.seq === e.seq))])
+            setEvents(current => {
+              const seen = new Set(current.map(event => event.seq))
+              const fresh = [] as Activity[]
+              for (const event of page.events) {
+                if (seen.has(event.seq)) continue
+                seen.add(event.seq)
+                fresh.push(event)
+              }
+              return fresh.length ? [...current, ...fresh] : current
+            })
           }
           more = page.hasMore
         }
