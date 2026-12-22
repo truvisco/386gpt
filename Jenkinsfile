@@ -170,7 +170,22 @@ pipeline {
                     wait_for_url "$FRONTEND_ORIGIN/"
                     # /api/runtime requires a signed-in account, so /health covers backend readiness.
                     curl_public "$FRONTEND_ORIGIN/" | grep --quiet '<title>386GPT // Terminal AI</title>'
-                    node deploy/smoke/websocket.mjs "$FRONTEND_ORIGIN"
+                    # Cloudflare Access strips the service-token headers at the edge,
+                    # so run the authenticated smoke through a local tunnel to the API.
+                    tunnel_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+                    ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -N -L "127.0.0.1:${tunnel_port}:127.0.0.1:20386" "$BACKEND_HOST" &
+                    tunnel_pid=$!
+                    cleanup_tunnel() { kill "$tunnel_pid" 2>/dev/null || true; wait "$tunnel_pid" 2>/dev/null || true; }
+                    trap cleanup_tunnel EXIT HUP INT TERM
+                    for attempt in $(seq 1 30); do
+                        if curl --fail --silent "http://127.0.0.1:${tunnel_port}/health" >/dev/null; then break; fi
+                        if [ "$attempt" -eq 30 ]; then
+                            echo "SSH tunnel to backend did not become ready." >&2
+                            exit 1
+                        fi
+                        sleep 1
+                    done
+                    node deploy/smoke/websocket.mjs "http://127.0.0.1:${tunnel_port}"
                 '''
             }
         }
