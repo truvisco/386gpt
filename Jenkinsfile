@@ -168,7 +168,7 @@ pipeline {
 
                     wait_for_url "$BACKEND_ORIGIN/health"
                     wait_for_url "$FRONTEND_ORIGIN/"
-                    wait_for_url "$BACKEND_ORIGIN/api/runtime"
+                    # /api/runtime requires a signed-in account, so /health covers backend readiness.
                     curl_public "$FRONTEND_ORIGIN/" | grep --quiet '<title>386GPT // Terminal AI</title>'
                     node deploy/smoke/websocket.mjs "$FRONTEND_ORIGIN"
                 '''
